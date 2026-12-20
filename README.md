@@ -32,6 +32,19 @@ Pour compter de gauche à droite et de bas en haut, utiliser **Inner To Outer**,
 
 Un import refusé conserve les derniers sièges. Les groupes reconnus par nom conservent leur rotation et leur échelle. Les nouveaux groupes reprennent les réglages par défaut. Vérifier manuellement le total si les groupes sont modifiés directement dans l’inspecteur, car cette voie ne passe pas par la validation CSV.
 
+### Convertir directement un classeur XLSX en fichier de régie
+
+L’utilitaire facultatif fonctionne localement avec Python 3.10+ et ne démarre pas Excel. Placer les noms en colonne A et les effectifs entiers en colonne B, avec **Group** en A1 et **Seats** en B1. Utiliser une feuille dédiée. Enregistrer et recalculer le classeur dans Excel avant la conversion, car seules les dernières valeurs enregistrées des formules sont lues. Depuis la racine du dépôt sous Windows, exécuter les trois premières lignes une fois, puis la dernière à chaque actualisation.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r Tools/requirements.txt
+.\.venv\Scripts\python.exe Tests/check_excel.py
+.\.venv\Scripts\python.exe Tools/excel_to_csv.py "C:/Data/results.xlsx" "C:/Data/live.csv" --sheet "Results" --total 395
+```
+
+Sans **--sheet**, la première feuille est utilisée. Adapter **--total** à la capacité réelle. Choisir un fichier CSV de sortie dédié, remplacé après validation. Pointer **Groups File** vers ce fichier puis appeler **Reload Groups File**. Garder les données réelles hors du dépôt.
+
 ## Pilotage Blueprint
 
 - **Generate Hemicycle** recrée les composants. Si la génération automatique est désactivée, appeler cette fonction après avoir modifié les paramètres. Un import valide la déclenche déjà.

@@ -3,6 +3,8 @@
 /Saved/
 /DerivedDataCache/
 /.vs/
+__pycache__/
+.venv/
 /Config/FilterPlugin.ini
 *.sln
 *.suo

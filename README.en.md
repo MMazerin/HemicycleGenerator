@@ -32,6 +32,19 @@ For left-to-right, bottom-to-top numbering, select **Inner To Outer** and leave 
 
 Rejected imports preserve the previous layout. Matching group names retain scale and rotation. New groups take default settings. Check totals manually after editing groups directly in Details, which bypasses CSV validation.
 
+### Convert an XLSX workbook to a local control file
+
+The optional converter runs locally on Python 3.10+ without starting Excel. Use a dedicated worksheet with names in column A and integer counts in column B. Set A1 to **Group** and B1 to **Seats**. Recalculate and save the workbook in Excel first. Only cached formula results are read. From the repository root on Windows, run the first three commands once and the last command for each update.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r Tools/requirements.txt
+.\.venv\Scripts\python.exe Tests/check_excel.py
+.\.venv\Scripts\python.exe Tools/excel_to_csv.py "C:/Data/results.xlsx" "C:/Data/live.csv" --sheet "Results" --total 395
+```
+
+Omit **--sheet** to use the first worksheet. Set **--total** to the actual capacity. Use a dedicated output CSV, which is replaced after validation. Set **Groups File** to that file and call **Reload Groups File**. Keep production data outside the repository.
+
 ## Blueprint controls
 
 - **Generate Hemicycle** rebuilds the components. Call it after changing parameters when automatic construction is disabled. A valid import already triggers generation.
