@@ -2,10 +2,20 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/EngineTypes.h"
 #include "HemicycleGeneratorActor.generated.h"
 
 class USceneComponent;
 class UStaticMeshComponent;
+class UStaticMesh;
+
+UENUM(BlueprintType)
+enum class EHemicycleOrder : uint8
+{
+    AngularLegacy,
+    InnerToOuter,
+    OuterToInner
+};
 
 USTRUCT(BlueprintType)
 struct HEMICYCLEGENERATOR_API FHemicycleRow
@@ -89,6 +99,30 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hemicycle|Layout")
     float RadialRowBias = 0.10f;
 
+    /** Row order follows the Rows array, not the physical height. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hemicycle|Layout")
+    EHemicycleOrder Distribution = EHemicycleOrder::AngularLegacy;
+
+    /** Reverse the angular progression, keeping the selected row order. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hemicycle|Layout")
+    bool bReverseSeats = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hemicycle|Layout")
+    TObjectPtr<UStaticMesh> SeatMesh = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hemicycle|Data", meta = (FilePathFilter = "csv"))
+    FFilePath GroupsFile;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Hemicycle|Data")
+    FString ImportStatus;
+
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "Hemicycle|Data")
+    void ReloadGroupsFile();
+
+    /** Apply a complete Group,Seats CSV snapshot. Rejected input preserves the last layout. */
+    UFUNCTION(BlueprintCallable, Category = "Hemicycle|Data")
+    bool ApplyGroupsCSV(const FString& CSV);
+
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hemicycle|Layout")
     TArray<FHemicycleRow> Rows;
 
@@ -101,8 +135,7 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hemicycle|Generation")
     bool bEnableCollision = false;
 
-    // The 395 individual StaticMeshComponents, directly accessible in Blueprint.
-    // The plugin does not assign any Static Mesh or Material.
+    // Components in distribution order. OnSeatGenerated may override SeatMesh per seat.
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hemicycle|Generated")
     TArray<TObjectPtr<UStaticMeshComponent>> GeneratedSeatMeshes;
 

@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 4,
-  "VersionName": "4.0 Blueprint Array",
+  "Version": 5,
+  "VersionName": "5.0",
   "FriendlyName": "Hemicycle Generator",
   "Description": "Generates individual Blueprint-accessible StaticMeshComponents for a procedural hemicycle.",
   "Category": "Virtual Production",

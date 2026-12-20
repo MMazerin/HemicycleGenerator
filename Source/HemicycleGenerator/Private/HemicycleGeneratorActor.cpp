@@ -2,6 +2,10 @@
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/Csv/CsvParser.h"
 
 namespace HemicycleGeneratorPrivate
 {
@@ -135,6 +139,95 @@ void AHemicycleGeneratorActor::ResetRowsToAligned395()
     GenerateHemicycle();
 }
 
+void AHemicycleGeneratorActor::ReloadGroupsFile()
+{
+    FString Path = GroupsFile.FilePath;
+    if (FPaths::IsRelative(Path))
+    {
+        Path = FPaths::Combine(FPaths::ProjectDir(), Path);
+    }
+    FString CSV;
+    if (!FPaths::GetExtension(Path).Equals(TEXT("csv"), ESearchCase::IgnoreCase)
+        || !FFileHelper::LoadFileToString(CSV, *Path))
+    {
+        ImportStatus = TEXT("Cannot read CSV / Lecture CSV impossible");
+        return;
+    }
+    ApplyGroupsCSV(CSV);
+}
+
+bool AHemicycleGeneratorActor::ApplyGroupsCSV(const FString& CSV)
+{
+    auto Reject = [this](const FString& Reason)
+    {
+        ImportStatus = Reason;
+        return false;
+    };
+    FString Text = CSV.TrimStartAndEnd();
+    Text.RemoveFromStart(TEXT("\uFEFF"));
+    // Choose the delimiter from the header. Preserve punctuation inside quoted fields.
+    if (Text.StartsWith(TEXT("Group;Seats"), ESearchCase::IgnoreCase))
+    {
+        bool bQuoted = false;
+        for (int32 I = 0; I < Text.Len(); ++I)
+        {
+            if (Text[I] == '"') { bQuoted = !bQuoted; }
+            else if (!bQuoted && Text[I] == ';') { Text[I] = ','; }
+            else if (!bQuoted && Text[I] == ',') { return Reject(TEXT("Mixed delimiters / Separateurs mixtes")); }
+        }
+        if (bQuoted) { return Reject(TEXT("Unclosed quote / Guillemets ouverts")); }
+    }
+    const FCsvParser Parser(MoveTemp(Text));
+    const auto& Data = Parser.GetRows();
+    if (Data.Num() < 2 || Data[0].Num() != 2
+        || !FString(Data[0][0]).TrimStartAndEnd().Equals(TEXT("Group"), ESearchCase::IgnoreCase)
+        || !FString(Data[0][1]).TrimStartAndEnd().Equals(TEXT("Seats"), ESearchCase::IgnoreCase))
+    {
+        return Reject(TEXT("Expected / Attendu: Group,Seats"));
+    }
+    const int32 Capacity = GetRowSeatTotal();
+    int32 Remaining = Capacity;
+    TArray<FHemicycleGroup> Next;
+    TSet<FName> Names;
+    for (int32 I = 1; I < Data.Num(); ++I)
+    {
+        const auto& Cells = Data[I];
+        const FString Error = FString::Printf(TEXT("Invalid group or count / Groupe ou nombre invalide: %d"), I + 1);
+        if (Cells.Num() != 2) { return Reject(Error); }
+        const FString Label = FString(Cells[0]).TrimStartAndEnd();
+        const FString Value = FString(Cells[1]).TrimStartAndEnd();
+        if (Label.IsEmpty() || Label.Len() > 128 || Value.IsEmpty()) { return Reject(Error); }
+        int64 Count = 0;
+        for (TCHAR Digit : Value)
+        {
+            if (Digit < '0' || Digit > '9') { return Reject(Error); }
+            Count = Count * 10 + (Digit - '0');
+            if (Count > Remaining) { return Reject(Error); }
+        }
+        const FName Name(*Label);
+        if (Name.IsNone() || Names.Contains(Name)) { return Reject(Error); }
+        Names.Add(Name);
+        FHemicycleGroup Group;
+        for (const FHemicycleGroup& Existing : Groups)
+        {
+            if (Existing.GroupName == Name) { Group = Existing; break; }
+        }
+        Group.GroupName = Name;
+        Group.SeatCount = static_cast<int32>(Count);
+        Remaining -= Group.SeatCount;
+        Next.Add(Group);
+    }
+    if (Remaining != 0 || Capacity <= 0)
+    {
+        return Reject(FString::Printf(TEXT("Expected total / Total attendu: %d"), Capacity));
+    }
+    Modify();
+    Groups = MoveTemp(Next);
+    GenerateHemicycle();
+    ImportStatus = FString::Printf(TEXT("OK: %d"), GeneratedSeatCount);
+    return true;
+}
+
 void AHemicycleGeneratorActor::GenerateHemicycle()
 {
     using namespace HemicycleGeneratorPrivate;
@@ -185,9 +278,18 @@ void AHemicycleGeneratorActor::GenerateHemicycle()
         }
     }
 
-    Seats.Sort([](const FSeatBuildData& A, const FSeatBuildData& B)
+    Seats.StableSort([this](const FSeatBuildData& A, const FSeatBuildData& B)
     {
-        return A.SortScore < B.SortScore;
+        if (Distribution == EHemicycleOrder::AngularLegacy)
+        {
+            return bReverseSeats ? A.SortScore > B.SortScore : A.SortScore < B.SortScore;
+        }
+        if (A.RowIndex != B.RowIndex)
+        {
+            return Distribution == EHemicycleOrder::InnerToOuter
+                ? A.RowIndex < B.RowIndex : A.RowIndex > B.RowIndex;
+        }
+        return bReverseSeats ? A.SeatIndexInRow > B.SeatIndexInRow : A.SeatIndexInRow < B.SeatIndexInRow;
     });
 
     GeneratedSeatMeshes.Reserve(Seats.Num());
@@ -227,6 +329,10 @@ void AHemicycleGeneratorActor::GenerateHemicycle()
         Component->SetCollisionEnabled(
             bEnableCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
         Component->SetGenerateOverlapEvents(false);
+        if (SeatMesh)
+        {
+            Component->SetStaticMesh(SeatMesh.Get());
+        }
 
         FTransform FinalTransform = Seat.Transform;
         const FVector Location = FinalTransform.GetLocation();
