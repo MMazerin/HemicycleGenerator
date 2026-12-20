@@ -1,0 +1,18 @@
+{
+  "FileVersion": 3,
+  "Version": 4,
+  "VersionName": "4.0 Blueprint Array",
+  "FriendlyName": "Hemicycle Generator",
+  "Description": "Generates individual Blueprint-accessible StaticMeshComponents for a procedural hemicycle.",
+  "Category": "Virtual Production",
+  "CreatedBy": "OpenAI",
+  "CanContainContent": false,
+  "Installed": false,
+  "Modules": [
+    {
+      "Name": "HemicycleGenerator",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
